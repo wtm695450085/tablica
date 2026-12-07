@@ -58,7 +58,7 @@
     <span id="sws" style="display:flex;gap:4px"></span>
   </div>
   <div class="grp"><span class="lbl">Grubość</span>
-    <input type="range" id="width" min="1" max="40" value="4"><span id="wval">4</span>
+    <input type="range" id="width" title="Grubość (kółko myszy na tablicy)" min="1" max="40" value="4"><span id="wval">4</span>
     <button class="sw" data-w="2" style="width:auto;border-radius:6px;padding:2px 7px">cienka</button>
     <button class="sw" data-w="6" style="width:auto;border-radius:6px;padding:2px 7px">średnia</button>
     <button class="sw" data-w="14" style="width:auto;border-radius:6px;padding:2px 7px">gruba</button>
@@ -71,7 +71,7 @@
       <option>Arial</option><option>Verdana</option><option>Georgia</option><option>Times New Roman</option>
       <option>Courier New</option><option>Comic Sans MS</option><option>Impact</option><option>Trebuchet MS</option>
     </select>
-    <input type="number" id="fsize" min="8" max="300" value="32" style="width:64px" title="Wielkość liter">
+    <input type="number" id="fsize" min="8" max="300" value="32" style="width:64px" title="Wielkość liter (kółko myszy na tablicy)">
     <button id="bold" title="Pogrubienie"><b>B</b></button>
     <button id="ital" title="Kursywa"><i>I</i></button>
   </div>
@@ -215,6 +215,21 @@
   cv.addEventListener('pointermove', e => { lastP = pos(e); ring(); });
   cv.addEventListener('pointerleave', () => { lastP = null; ring(); });
   $('#esize').oninput = e => { st.esize = +e.target.value; ring(); };
+  // ---------- kółko myszy: grubość linii / wielkość czcionki ----------
+  stage.addEventListener('wheel', e => {
+    e.preventDefault(); const dir = e.deltaY < 0 ? 1 : -1;
+    if (st.tool === 'text' || editing) {
+      st.size = Math.max(8, Math.min(300, st.size + dir * Math.max(2, Math.round(st.size * 0.08))));
+      $('#fsize').value = st.size;
+      if (editing) { editing.size = st.size; tin.style.font = fontStr(editing); autosize(); }
+      toast('Wielkość czcionki: ' + st.size);
+    } else if (st.tool === 'bigeraser') {
+      st.esize = Math.max(20, Math.min(200, st.esize + dir * 6)); $('#esize').value = st.esize; ring(); toast('Rozmiar gumki: ' + st.esize);
+    } else {
+      st.width = Math.max(1, Math.min(40, st.width + dir)); $('#width').value = st.width; $('#wval').textContent = st.width;
+      toast('Grubość linii: ' + st.width);
+    }
+  }, {passive:false});
   // ---------- UI ----------
   function updBtns() { $('#undo').disabled = !objs.length; $('#redo').disabled = !redo.length; }
   function setTool(t) { st.tool = t; if (t==='text') toast('Tekst włączony: kliknij na tablicy w miejscu, gdzie chcesz pisać'); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool===t));
