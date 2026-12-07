@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Tablica</title>
+<style>
+  :root { --bar:#1f2430; --bar2:#2a3040; --fg:#e8ebf2; --acc:#4da3ff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; font:14px system-ui,Segoe UI,sans-serif; background:#888; }
+  #bar { position:fixed; top:0; left:0; right:0; z-index:5; background:var(--bar); color:var(--fg);
+         display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:6px 10px; box-shadow:0 2px 8px #0006; }
+  .grp { display:flex; align-items:center; gap:4px; padding-right:12px; border-right:1px solid #ffffff22; }
+  .grp:last-child { border:0; }
+  .lbl { font-size:11px; opacity:.6; margin-right:2px; text-transform:uppercase; letter-spacing:.04em; }
+  button, select, input[type=number] { font:inherit; color:var(--fg); background:var(--bar2); border:1px solid #ffffff22;
+         border-radius:6px; padding:5px 9px; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.on { background:var(--acc); color:#001a33; border-color:var(--acc); font-weight:600; }
+  button:disabled { opacity:.35; cursor:default; }
+  input[type=color] { width:34px; height:30px; padding:0; border:1px solid #ffffff44; border-radius:6px; background:none; cursor:pointer; }
+  input[type=range] { width:110px; }
+  .sw { width:22px; height:22px; border-radius:50%; border:2px solid #ffffff55; padding:0; }
+  .sw:hover { transform:scale(1.15); border-color:#fff; }
+  #wval { min-width:34px; text-align:right; font-variant-numeric:tabular-nums; }
+  #stage { position:fixed; left:0; right:0; bottom:0; top:var(--bh,60px); }
+  canvas { display:block; touch-action:none; }
+  #tin { position:absolute; display:none; margin:0; padding:0; border:1px dashed var(--acc); outline:none; background:transparent;
+         resize:none; overflow:hidden; white-space:pre; line-height:1.2; z-index:4; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#000c; color:#fff; padding:9px 16px;
+           border-radius:8px; z-index:9; opacity:0; transition:opacity .25s; pointer-events:none; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <div class="grp"><span class="lbl">Narzędzie</span>
+    <button data-tool="pen" class="on" title="Ołówek (P)">✏️ Pisak</button>
+    <button data-tool="line" title="Linia prosta (L)">╱ Linia</button>
+    <button data-tool="rect" title="Prostokąt (R)">▭ Prostokąt</button>
+    <button data-tool="square" title="Kwadrat (K)">□ Kwadrat</button>
+    <button data-tool="circle" title="Koło (O)">○ Koło</button>
+    <button data-tool="triangle" title="Trójkąt (T)">△ Trójkąt</button>
+    <button data-tool="text" title="Tekst (X)">Aa Tekst</button>
+    <button data-tool="eraser" title="Gumka — usuwa dotknięty element (E)">⌫ Gumka</button>
+  </div>
+  <div class="grp"><span class="lbl">Kolor</span>
+    <input type="color" id="color" value="#111111" title="Kolor linii / tekstu">
+    <span id="sws" style="display:flex;gap:4px"></span>
+  </div>
+  <div class="grp"><span class="lbl">Grubość</span>
+    <input type="range" id="width" min="1" max="40" value="4"><span id="wval">4</span>
+    <button class="sw" data-w="2" style="width:auto;border-radius:6px;padding:2px 7px">cienka</button>
+    <button class="sw" data-w="6" style="width:auto;border-radius:6px;padding:2px 7px">średnia</button>
+    <button class="sw" data-w="14" style="width:auto;border-radius:6px;padding:2px 7px">gruba</button>
+  </div>
+  <div class="grp"><span class="lbl">Kształty</span>
+    <label><input type="checkbox" id="fill"> wypełnij</label>
+  </div>
+  <div class="grp"><span class="lbl">Tekst</span>
+    <select id="font">
+      <option>Arial</option><option>Verdana</option><option>Georgia</option><option>Times New Roman</option>
+      <option>Courier New</option><option>Comic Sans MS</option><option>Impact</option><option>Trebuchet MS</option>
+    </select>
+    <input type="number" id="fsize" min="8" max="300" value="32" style="width:64px" title="Wielkość liter">
+    <button id="bold" title="Pogrubienie"><b>B</b></button>
+    <button id="ital" title="Kursywa"><i>I</i></button>
+  </div>
+  <div class="grp"><span class="lbl">Tło</span>
+    <input type="color" id="bg" value="#ffffff" title="Kolor tła">
+    <span id="bgsws" style="display:flex;gap:4px"></span>
+  </div>
+  <div class="grp">
+    <button id="undo" title="Cofnij (Ctrl+Z)">↶</button>
+    <button id="redo" title="Ponów (Ctrl+Y)">↷</button>
+    <button id="clear" title="Wyczyść tablicę">🗑 Wyczyść</button>
+  </div>
+  <div class="grp">
+    <button id="copy" title="Kopiuj obraz do schowka">📋 Do schowka</button>
+    <button id="save" title="Zapisz jako plik PNG">💾 Zapisz PNG</button>
+  </div>
+</div>
+<div id="stage"><canvas id="cv"></canvas><textarea id="tin" rows="1" spellcheck="false"></textarea></div>
+<div id="toast"></div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const cv = $('#cv'), ctx = cv.getContext('2d'), stage = $('#stage'), tin = $('#tin');
+  const st = { tool:'pen', color:'#111111', width:4, fill:false, bg:'#ffffff',
+               font:'Arial', size:32, bold:false, ital:false };
+  let objs = [], redo = [], cur = null, W = 0, H = 0, dpr = 1, editing = null;
+
+  // ---------- zapis lokalny ----------
+  function persist() { try { localStorage.setItem('tablica', JSON.stringify({objs, bg:st.bg})); } catch(e){} }
+  try { const d = JSON.parse(localStorage.getItem('tablica')||'null'); if (d) { objs = d.objs||[]; st.bg = d.bg||st.bg; } } catch(e){}
+
+  // ---------- rysowanie ----------
+  const fontStr = o => `${o.ital?'italic ':''}${o.bold?'bold ':''}${o.size}px "${o.font}"`;
+  function draw(c, o) {
+    c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = o.color; c.fillStyle = o.color; c.lineWidth = o.width;
+    if (o.t === 'pen') {
+      const p = o.pts; c.beginPath(); c.moveTo(p[0][0], p[0][1]);
+      if (p.length === 1) c.lineTo(p[0][0]+.01, p[0][1]);
+      for (let i = 1; i < p.length-1; i++) { const m = [(p[i][0]+p[i+1][0])/2, (p[i][1]+p[i+1][1])/2]; c.quadraticCurveTo(p[i][0], p[i][1], m[0], m[1]); }
+      if (p.length > 1) c.lineTo(p[p.length-1][0], p[p.length-1][1]);
+      c.stroke();
+    } else if (o.t === 'line') {
+      c.beginPath(); c.moveTo(o.x1,o.y1); c.lineTo(o.x2,o.y2); c.stroke();
+    } else if (o.t === 'rect') {
+      c.beginPath(); c.rect(o.x1,o.y1,o.x2-o.x1,o.y2-o.y1); o.fill ? c.fill() : c.stroke();
+    } else if (o.t === 'circle') {
+      c.beginPath(); c.arc(o.x1,o.y1,Math.hypot(o.x2-o.x1,o.y2-o.y1),0,Math.PI*2); o.fill ? c.fill() : c.stroke();
+    } else if (o.t === 'triangle') {
+      c.beginPath(); c.moveTo((o.x1+o.x2)/2,o.y1); c.lineTo(o.x2,o.y2); c.lineTo(o.x1,o.y2); c.closePath(); o.fill ? c.fill() : c.stroke();
+    } else if (o.t === 'text') {
+      c.font = fontStr(o); c.textBaseline = 'top';
+      o.text.split('\n').forEach((ln,i) => c.fillText(ln, o.x, o.y + i*o.size*1.2));
+    }
+    c.restore();
+  }
+  function render(c = ctx, withBg = true) {
+    c.save(); c.setTransform(c === ctx ? dpr : c.__s||1, 0, 0, c === ctx ? dpr : c.__s||1, 0, 0);
+    if (withBg) { c.fillStyle = st.bg; c.fillRect(0,0,W,H); }
+    objs.forEach(o => draw(c,o)); if (cur) draw(c,cur); c.restore();
+  }
+  function resize() {
+    const bh = $('#bar').offsetHeight; stage.style.top = bh+'px';
+    dpr = window.devicePixelRatio||1; W = stage.clientWidth; H = stage.clientHeight;
+    cv.width = W*dpr; cv.height = H*dpr; cv.style.width = W+'px'; cv.style.height = H+'px'; render();
+  }
+  window.addEventListener('resize', resize);
+
+  // ---------- geometria / gumka ----------
+  function bbox(o) {
+    if (o.t==='pen') { const xs=o.pts.map(p=>p[0]), ys=o.pts.map(p=>p[1]); return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]; }
+    if (o.t==='circle') { const r=Math.hypot(o.x2-o.x1,o.y2-o.y1); return [o.x1-r,o.y1-r,o.x1+r,o.y1+r]; }
+    if (o.t==='text') { ctx.font=fontStr(o); const ls=o.text.split('\n'); return [o.x,o.y,o.x+Math.max(...ls.map(l=>ctx.measureText(l).width)),o.y+ls.length*o.size*1.2]; }
+    return [Math.min(o.x1,o.x2),Math.min(o.y1,o.y2),Math.max(o.x1,o.x2),Math.max(o.y1,o.y2)];
+  }
+  const dseg = (px,py,ax,ay,bx,by) => { const dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy; let t=l?((px-ax)*dx+(py-ay)*dy)/l:0; t=Math.max(0,Math.min(1,t)); return Math.hypot(px-ax-t*dx, py-ay-t*dy); };
+  function hit(o, x, y) {
+    const tol = Math.max(8, o.width/2+6), b = bbox(o);
+    if (x<b[0]-tol||x>b[2]+tol||y<b[1]-tol||y>b[3]+tol) return false;
+    if (o.t==='text') return true;
+    if (o.t==='pen') { const p=o.pts; if (p.length===1) return Math.hypot(x-p[0][0],y-p[0][1])<=tol; for (let i=0;i<p.length-1;i++) if (dseg(x,y,p[i][0],p[i][1],p[i+1][0],p[i+1][1])<=tol) return true; return false; }
+    if (o.t==='line') return dseg(x,y,o.x1,o.y1,o.x2,o.y2)<=tol;
+    if (o.t==='circle') { const r=Math.hypot(o.x2-o.x1,o.y2-o.y1), d=Math.hypot(x-o.x1,y-o.y1); return o.fill ? d<=r+tol : Math.abs(d-r)<=tol; }
+    if (o.t==='rect') { if (o.fill) return true; const [a,b2,c2,d]=b; return dseg(x,y,a,b2,c2,b2)<=tol||dseg(x,y,c2,b2,c2,d)<=tol||dseg(x,y,c2,d,a,d)<=tol||dseg(x,y,a,d,a,b2)<=tol; }
+    if (o.t==='triangle') { const [a,b2,c2,d]=b, mx=(a+c2)/2; if (o.fill) return true;
+      return dseg(x,y,mx,o.y1,o.x2,o.y2)<=tol||dseg(x,y,o.x2,o.y2,o.x1,o.y2)<=tol||dseg(x,y,o.x1,o.y2,mx,o.y1)<=tol; }
+    return false;
+  }
+
+  // ---------- wejście ----------
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; };
+  const shapeTools = ['line','rect','square','circle','triangle'];
+  function commit(o) { objs.push(o); redo = []; persist(); updBtns(); }
+  cv.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    if (editing) finishText();
+    const [x,y] = pos(e); cv.setPointerCapture(e.pointerId);
+    if (st.tool === 'text') { startText(x,y); e.preventDefault(); return; }
+    if (st.tool === 'eraser') { cur = {erase:true}; eraseAt(x,y); return; }
+    const base = {color:st.color, width:st.width};
+    if (st.tool === 'pen') cur = {...base, t:'pen', pts:[[x,y]]};
+    else cur = {...base, t: st.tool==='square'?'rect':st.tool, x1:x, y1:y, x2:x, y2:y, fill:st.fill, sq: st.tool==='square'};
+    render();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!cur) return; const [x,y] = pos(e);
+    if (cur.erase) { eraseAt(x,y); return; }
+    if (cur.t === 'pen') { const l = cur.pts[cur.pts.length-1]; if (Math.hypot(x-l[0],y-l[1]) >= 1.5) cur.pts.push([x,y]); }
+    else {
+      let nx = x, ny = y;
+      if (cur.sq || (e.shiftKey && (cur.t==='rect'||cur.t==='triangle'))) { const s = Math.max(Math.abs(x-cur.x1),Math.abs(y-cur.y1)); nx = cur.x1 + s*(x<cur.x1?-1:1); ny = cur.y1 + s*(y<cur.y1?-1:1); }
+      else if (e.shiftKey && cur.t==='line') { const a = Math.round(Math.atan2(y-cur.y1,x-cur.x1)/(Math.PI/4))*(Math.PI/4), d = Math.hypot(x-cur.x1,y-cur.y1); nx = cur.x1+d*Math.cos(a); ny = cur.y1+d*Math.sin(a); }
+      cur.x2 = nx; cur.y2 = ny;
+    }
+    render();
+  });
+  const up = () => { if (!cur) return; const o = cur; cur = null;
+    if (!o.erase) { const tiny = o.t!=='pen' && o.x1===o.x2 && o.y1===o.y2; if (!tiny) commit(o); }
+    else persist();
+    render(); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  function eraseAt(x,y) { const n = objs.length; for (let i = objs.length-1; i>=0; i--) if (hit(objs[i],x,y)) { objs.splice(i,1); break; }
+    if (objs.length !== n) { cur.changed = true; redo = []; updBtns(); render(); } }
+
+  // ---------- tekst ----------
+  function startText(x,y, o) {
+    editing = o || {t:'text', x, y, text:'', color:st.color, font:st.font, size:st.size, bold:st.bold, ital:st.ital, width:1};
+    tin.style.display='block'; tin.style.left=editing.x+'px'; tin.style.top=editing.y+'px';
+    tin.style.font = fontStr(editing); tin.style.color = editing.color; tin.value = editing.text; autosize(); setTimeout(()=>tin.focus(),0);
+  }
+  function autosize() { const ls = tin.value.split('\n'); tin.rows = ls.length; ctx.font = tin.style.font;
+    tin.style.width = Math.max(40, ...ls.map(l=>ctx.measureText(l).width+10))+'px'; }
+  tin.addEventListener('input', autosize);
+  tin.addEventListener('keydown', e => { if (e.key==='Escape') { tin.value=''; finishText(); } else if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); finishText(); } e.stopPropagation(); });
+  tin.addEventListener('blur', () => setTimeout(()=>{ if (editing) finishText(); }, 0));
+  function finishText() { if (!editing) return; const o = editing; editing = null; o.text = tin.value.replace(/\s+$/,''); tin.style.display='none';
+    if (o.text) commit(o); render(); }
+
+  // ---------- UI ----------
+  function updBtns() { $('#undo').disabled = !objs.length; $('#redo').disabled = !redo.length; }
+  function setTool(t) { st.tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool===t));
+    cv.style.cursor = t==='text' ? 'text' : t==='eraser' ? 'cell' : 'crosshair'; }
+  document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+  const palette = ['#111111','#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#8e24aa','#ffffff'];
+  const bgPal = ['#ffffff','#fff8dc','#e8f5e9','#e3f2fd','#263238','#000000'];
+  palette.forEach(c => { const b=document.createElement('button'); b.className='sw'; b.style.background=c; b.title=c; b.onclick=()=>{ st.color=c; $('#color').value=c; }; $('#sws').append(b); });
+  bgPal.forEach(c => { const b=document.createElement('button'); b.className='sw'; b.style.background=c; b.title=c; b.onclick=()=>setBg(c); $('#bgsws').append(b); });
+  $('#color').oninput = e => st.color = e.target.value;
+  $('#width').oninput = e => { st.width = +e.target.value; $('#wval').textContent = st.width; };
+  document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { st.width=+b.dataset.w; $('#width').value=st.width; $('#wval').textContent=st.width; });
+  $('#fill').onchange = e => st.fill = e.target.checked;
+  $('#font').onchange = e => st.font = e.target.value;
+  $('#fsize').oninput = e => st.size = Math.max(8, +e.target.value||32);
+  $('#bold').onclick = e => { st.bold=!st.bold; e.currentTarget.classList.toggle('on', st.bold); };
+  $('#ital').onclick = e => { st.ital=!st.ital; e.currentTarget.classList.toggle('on', st.ital); };
+  function setBg(c) { st.bg = c; $('#bg').value = c; persist(); render(); }
+  $('#bg').oninput = e => setBg(e.target.value);
+  const undo = () => { if (editing) return; if (objs.length) { redo.push(objs.pop()); persist(); updBtns(); render(); } };
+  const redoF = () => { if (redo.length) { objs.push(redo.pop()); persist(); updBtns(); render(); } };
+  $('#undo').onclick = undo; $('#redo').onclick = redoF;
+  $('#clear').onclick = () => { if (objs.length && confirm('Wyczyścić całą tablicę?')) { redo = objs.slice().reverse(); objs = []; persist(); updBtns(); render(); toast('Wyczyszczono (↷ przywraca)'); } };
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey||e.metaKey) { const k=e.key.toLowerCase(); if (k==='z'&&!e.shiftKey) { e.preventDefault(); undo(); } else if (k==='y'||(k==='z'&&e.shiftKey)) { e.preventDefault(); redoF(); } return; }
+    const m = {p:'pen',l:'line',r:'rect',k:'square',o:'circle',t:'triangle',x:'text',e:'eraser'}[e.key.toLowerCase()]; if (m) setTool(m);
+  });
+
+  // ---------- eksport ----------
+  function toBlob() { return new Promise(res => {
+    // przytnij do zawartości widocznej tablicy (cały obszar), w podwójnej rozdzielczości
+    const s = Math.max(2, dpr), c = document.createElement('canvas'); c.width = W*s; c.height = H*s; c.__s = s;
+    const cc = c.getContext('2d'); cc.__s = s; c.getContext('2d'); const saved = cur; cur = null;
+    cc.setTransform(s,0,0,s,0,0); cc.fillStyle = st.bg; cc.fillRect(0,0,W,H); objs.forEach(o => draw(cc,o)); cur = saved;
+    c.toBlob(res, 'image/png'); }); }
+  function toast(t) { const el=$('#toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),2200); }
+  $('#save').onclick = async () => { if (editing) finishText(); const b = await toBlob(), a = document.createElement('a');
+    const d = new Date(), p = n => String(n).padStart(2,'0');
+    a.download = `tablica_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+    a.href = URL.createObjectURL(b); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast('Zapisano plik PNG'); };
+  $('#copy').onclick = async () => { if (editing) finishText();
+    try { const p = navigator.clipboard.write([new ClipboardItem({'image/png': toBlob()})]); await p; toast('Skopiowano do schowka'); }
+    catch(err) { console.error(err); toast('Schowek niedostępny w tej przeglądarce — użyj „Zapisz PNG”'); } };
+
+  setTool('pen'); $('#bg').value = st.bg; updBtns(); resize();
+  // pasek może zmienić wysokość po załadowaniu czcionek
+  window.addEventListener('load', resize);
+})();
+</script>
+</body>
+</html>
