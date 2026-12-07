@@ -27,6 +27,7 @@
   canvas { display:block; touch-action:none; }
   #tin { position:absolute; display:none; margin:0; padding:0; border:1px dashed var(--acc); outline:none; background:transparent;
          resize:none; overflow:hidden; white-space:pre; line-height:1.2; z-index:4; }
+  #ering { position:absolute; display:none; pointer-events:none; border:2px solid #e53935; background:#e5393522; border-radius:50%; transform:translate(-50%,-50%); z-index:3; }
   #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#000c; color:#fff; padding:9px 16px;
            border-radius:8px; z-index:9; opacity:0; transition:opacity .25s; pointer-events:none; }
   #toast.show { opacity:1; }
@@ -42,6 +43,8 @@
     <button data-tool="circle" title="Koło (O)">○ Koło</button>
     <button data-tool="triangle" title="Trójkąt (T)">△ Trójkąt</button>
     <button data-tool="text" title="Tekst (X)">Aa Tekst</button>
+    <button data-tool="bigeraser" title="Wielka gumka (G)">🧽 Wielka gumka</button>
+    <input type="range" id="esize" min="20" max="200" value="70" style="width:80px" title="Rozmiar wielkiej gumki">
     <button data-tool="eraser" title="Gumka — usuwa dotknięty element (E)">⌫ Gumka</button>
   </div>
   <div class="grp"><span class="lbl">Kolor</span>
@@ -80,13 +83,13 @@
     <button id="save" title="Zapisz jako plik PNG">💾 Zapisz PNG</button>
   </div>
 </div>
-<div id="stage"><canvas id="cv"></canvas><textarea id="tin" rows="1" spellcheck="false"></textarea></div>
+<div id="stage"><canvas id="cv"></canvas><div id="ering"></div><textarea id="tin" rows="1" spellcheck="false"></textarea></div>
 <div id="toast"></div>
 <script>
 (() => {
   const $ = s => document.querySelector(s);
   const cv = $('#cv'), ctx = cv.getContext('2d'), stage = $('#stage'), tin = $('#tin');
-  const st = { tool:'pen', color:'#111111', width:4, fill:false, bg:'#ffffff',
+  const st = { tool:'pen', color:'#111111', width:4, fill:false, bg:'#ffffff', esize:70,
                font:'Arial', size:32, bold:false, ital:false };
   let objs = [], redo = [], cur = null, W = 0, H = 0, dpr = 1, editing = null;
 
@@ -138,8 +141,8 @@
     return [Math.min(o.x1,o.x2),Math.min(o.y1,o.y2),Math.max(o.x1,o.x2),Math.max(o.y1,o.y2)];
   }
   const dseg = (px,py,ax,ay,bx,by) => { const dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy; let t=l?((px-ax)*dx+(py-ay)*dy)/l:0; t=Math.max(0,Math.min(1,t)); return Math.hypot(px-ax-t*dx, py-ay-t*dy); };
-  function hit(o, x, y) {
-    const tol = Math.max(8, o.width/2+6), b = bbox(o);
+  function hit(o, x, y, extra=0) {
+    const tol = Math.max(8, o.width/2+6) + extra, b = bbox(o);
     if (x<b[0]-tol||x>b[2]+tol||y<b[1]-tol||y>b[3]+tol) return false;
     if (o.t==='text') return true;
     if (o.t==='pen') { const p=o.pts; if (p.length===1) return Math.hypot(x-p[0][0],y-p[0][1])<=tol; for (let i=0;i<p.length-1;i++) if (dseg(x,y,p[i][0],p[i][1],p[i+1][0],p[i+1][1])<=tol) return true; return false; }
@@ -160,7 +163,7 @@
     if (editing) finishText();
     const [x,y] = pos(e); cv.setPointerCapture(e.pointerId);
     if (st.tool === 'text') { startText(x,y); e.preventDefault(); return; }
-    if (st.tool === 'eraser') { cur = {erase:true}; eraseAt(x,y); return; }
+    if (st.tool === 'eraser' || st.tool === 'bigeraser') { cur = {erase:true}; eraseAt(x,y); return; }
     const base = {color:st.color, width:st.width};
     if (st.tool === 'pen') cur = {...base, t:'pen', pts:[[x,y]]};
     else cur = {...base, t: st.tool==='square'?'rect':st.tool, x1:x, y1:y, x2:x, y2:y, fill:st.fill, sq: st.tool==='square'};
@@ -183,7 +186,8 @@
     else persist();
     render(); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  function eraseAt(x,y) { const n = objs.length; for (let i = objs.length-1; i>=0; i--) if (hit(objs[i],x,y)) { objs.splice(i,1); break; }
+  function eraseAt(x,y) { const n = objs.length, big = st.tool==='bigeraser', r = big ? st.esize/2 : 0;
+    for (let i = objs.length-1; i>=0; i--) if (hit(objs[i],x,y,r)) { objs.splice(i,1); if (!big) break; }
     if (objs.length !== n) { cur.changed = true; redo = []; updBtns(); render(); } }
 
   // ---------- tekst ----------
@@ -200,10 +204,15 @@
   function finishText() { if (!editing) return; const o = editing; editing = null; o.text = tin.value.replace(/\s+$/,''); tin.style.display='none';
     if (o.text) commit(o); render(); }
 
+  const eg = $('#ering'); let lastP = null;
+  function ring() { if (st.tool==='bigeraser' && lastP) { eg.style.display='block'; eg.style.width=eg.style.height=st.esize+'px'; eg.style.left=lastP[0]+'px'; eg.style.top=lastP[1]+'px'; } else eg.style.display='none'; }
+  cv.addEventListener('pointermove', e => { lastP = pos(e); ring(); });
+  cv.addEventListener('pointerleave', () => { lastP = null; ring(); });
+  $('#esize').oninput = e => { st.esize = +e.target.value; ring(); };
   // ---------- UI ----------
   function updBtns() { $('#undo').disabled = !objs.length; $('#redo').disabled = !redo.length; }
   function setTool(t) { st.tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool===t));
-    cv.style.cursor = t==='text' ? 'text' : t==='eraser' ? 'cell' : 'crosshair'; }
+    cv.style.cursor = t==='text' ? 'text' : t==='eraser' ? 'cell' : t==='bigeraser' ? 'none' : 'crosshair'; ring(); }
   document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
   const palette = ['#111111','#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#8e24aa','#ffffff'];
   const bgPal = ['#ffffff','#fff8dc','#e8f5e9','#e3f2fd','#263238','#000000'];
@@ -225,7 +234,7 @@
   $('#clear').onclick = () => { if (objs.length && confirm('Wyczyścić całą tablicę?')) { redo = objs.slice().reverse(); objs = []; persist(); updBtns(); render(); toast('Wyczyszczono (↷ przywraca)'); } };
   window.addEventListener('keydown', e => {
     if (e.ctrlKey||e.metaKey) { const k=e.key.toLowerCase(); if (k==='z'&&!e.shiftKey) { e.preventDefault(); undo(); } else if (k==='y'||(k==='z'&&e.shiftKey)) { e.preventDefault(); redoF(); } return; }
-    const m = {p:'pen',l:'line',r:'rect',k:'square',o:'circle',t:'triangle',x:'text',e:'eraser'}[e.key.toLowerCase()]; if (m) setTool(m);
+    const m = {g:'bigeraser',p:'pen',l:'line',r:'rect',k:'square',o:'circle',t:'triangle',x:'text',e:'eraser'}[e.key.toLowerCase()]; if (m) setTool(m);
   });
 
   // ---------- eksport ----------
