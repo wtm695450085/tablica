@@ -205,7 +205,15 @@
   function autosize() { const ls = tin.value.split('\n'); tin.rows = ls.length; ctx.font = tin.style.font;
     tin.style.width = Math.max(40, ...ls.map(l=>ctx.measureText(l).width+10))+'px'; }
   tin.addEventListener('input', autosize);
-  tin.addEventListener('keydown', e => { if (e.key==='Escape') { tin.value=''; finishText(); } else if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); finishText(); } e.stopPropagation(); });
+  let shiftHeld = false;
+  const isEnter = e => e.key==='Enter' || e.code==='Enter' || e.code==='NumpadEnter' || e.keyCode===13;
+  tin.addEventListener('keydown', e => { shiftHeld = e.shiftKey;
+    if (e.key==='Escape') { tin.value=''; finishText(); }
+    else if (isEnter(e) && !e.shiftKey) { e.preventDefault(); finishText(); }
+    e.stopPropagation(); });
+  tin.addEventListener('keyup', e => { shiftHeld = e.shiftKey; });
+  // zapas dla klawiatur ekranowych: Enter bez Shift nigdy nie wstawia nowej linii, tylko zatwierdza tekst
+  tin.addEventListener('beforeinput', e => { if ((e.inputType==='insertLineBreak' || e.inputType==='insertParagraph') && !shiftHeld) { e.preventDefault(); finishText(); } });
   tin.addEventListener('blur', () => setTimeout(()=>{ if (editing) finishText(); }, 0));
   function finishText() { if (!editing) return; const o = editing; editing = null; o.text = tin.value.replace(/\s+$/,''); tin.style.display='none';
     if (o.text) commit(o); render(); }
@@ -232,7 +240,7 @@
   }, {passive:false});
   // ---------- UI ----------
   function updBtns() { $('#undo').disabled = !objs.length; $('#redo').disabled = !redo.length; }
-  function setTool(t) { st.tool = t; if (t==='text') toast('Tekst włączony: kliknij na tablicy w miejscu, gdzie chcesz pisać'); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool===t));
+  function setTool(t) { st.tool = t; if (t==='text') toast('Tekst włączony: kliknij na tablicy, pisz, Enter zatwierdza (Shift+Enter = nowa linia)'); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool===t));
     cv.style.cursor = t==='text' ? 'text' : t==='eraser' ? 'cell' : t==='bigeraser' ? 'none' : 'crosshair'; ring(); }
   document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
   const palette = ['#111111','#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#8e24aa','#ffffff'];
