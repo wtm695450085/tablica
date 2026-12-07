@@ -20,6 +20,12 @@
   button:disabled { opacity:.35; cursor:default; }
   input[type=color] { width:34px; height:30px; padding:0; border:1px solid #ffffff44; border-radius:6px; background:none; cursor:pointer; }
   input[type=range] { width:110px; }
+  #textbtn { background:#ff9800; color:#1a1000; font-weight:700; font-size:16px; padding:9px 18px; border:2px solid #ffc266;
+             box-shadow:0 0 0 0 #ff980088; animation:pulse 2.4s infinite; }
+  #textbtn:hover { background:#ffa726; border-color:#fff; }
+  #textbtn.on { background:#2e7d32; color:#fff; border-color:#a5d6a7; animation:none; box-shadow:0 0 0 3px #a5d6a755; }
+  #textbtn.on::after { content:' ✓ WŁĄCZONE'; font-size:12px; }
+  @keyframes pulse { 70% { box-shadow:0 0 0 9px #ff980000; } 100% { box-shadow:0 0 0 0 #ff980000; } }
   .sw { width:22px; height:22px; border-radius:50%; border:2px solid #ffffff55; padding:0; }
   .sw:hover { transform:scale(1.15); border-color:#fff; }
   #wval { min-width:34px; text-align:right; font-variant-numeric:tabular-nums; }
@@ -35,6 +41,7 @@
 </head>
 <body>
 <div id="bar">
+  <div class="grp"><button data-tool="text" id="textbtn" title="Pisanie tekstem (X)">Aa&nbsp; PISZ TEKST</button></div>
   <div class="grp"><span class="lbl">Narzędzie</span>
     <button data-tool="pen" class="on" title="Ołówek (P)">✏️ Pisak</button>
     <button data-tool="line" title="Linia prosta (L)">╱ Linia</button>
@@ -42,7 +49,6 @@
     <button data-tool="square" title="Kwadrat (K)">□ Kwadrat</button>
     <button data-tool="circle" title="Koło (O)">○ Koło</button>
     <button data-tool="triangle" title="Trójkąt (T)">△ Trójkąt</button>
-    <button data-tool="text" title="Tekst (X)">Aa Tekst</button>
     <button data-tool="bigeraser" title="Wielka gumka (G)">🧽 Wielka gumka</button>
     <input type="range" id="esize" min="20" max="200" value="70" style="width:80px" title="Rozmiar wielkiej gumki">
     <button data-tool="eraser" title="Gumka — usuwa dotknięty element (E)">⌫ Gumka</button>
@@ -211,7 +217,7 @@
   $('#esize').oninput = e => { st.esize = +e.target.value; ring(); };
   // ---------- UI ----------
   function updBtns() { $('#undo').disabled = !objs.length; $('#redo').disabled = !redo.length; }
-  function setTool(t) { st.tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool===t));
+  function setTool(t) { st.tool = t; if (t==='text') toast('Tekst włączony: kliknij na tablicy w miejscu, gdzie chcesz pisać'); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool===t));
     cv.style.cursor = t==='text' ? 'text' : t==='eraser' ? 'cell' : t==='bigeraser' ? 'none' : 'crosshair'; ring(); }
   document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
   const palette = ['#111111','#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#8e24aa','#ffffff'];
